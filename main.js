@@ -1,0 +1,18 @@
+const {app,BrowserWindow,ipcMain,dialog}=require('electron');
+const fs=require('fs'),path=require('path'),{pathToFileURL}=require('url');
+const lib=()=>path.join(app.getPath('userData'),'library.json');
+const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>{const p=path.join(d,e.name);return e.isDirectory()?walk(p):/\.(mp4|webm|mov)$/i.test(p)?[p]:[]});
+const pick=async o=>{const r=await dialog.showOpenDialog(o);return r.canceled?null:r.filePaths[0]};
+const save=async(name,text)=>{const r=await dialog.showSaveDialog({defaultPath:name});if(!r.canceled)fs.writeFileSync(r.filePath,text);return !r.canceled};
+ipcMain.handle('folder',async()=>{const d=await pick({properties:['openDirectory']});return d?walk(d).map(p=>({path:p,name:path.basename(p),game:path.basename(path.dirname(p))})):null});
+ipcMain.handle('files',async()=>{const r=await dialog.showOpenDialog({properties:['openFile','multiSelections'],filters:[{name:'Video',extensions:['mp4','mov','webm']}]});return r.canceled?null:r.filePaths.map(p=>({path:p,name:path.basename(p),game:path.basename(path.dirname(p))}))});
+ipcMain.handle('song',()=>pick({filters:[{name:'Audio',extensions:['mp3','wav','m4a','ogg','flac']}]}));
+ipcMain.handle('read',(_,p)=>fs.readFileSync(p));
+ipcMain.handle('url',(_,p)=>pathToFileURL(p).href);
+ipcMain.handle('libLoad',()=>{if(!fs.existsSync(lib()))return [];try{return JSON.parse(fs.readFileSync(lib(),'utf8'))}catch{fs.copyFileSync(lib(),lib()+'.damaged');throw new Error('Clip library is damaged. A copy was kept at '+lib()+'.damaged')}});
+ipcMain.handle('libSave',(_,c)=>{fs.writeFileSync(lib()+'.tmp',JSON.stringify(c));if(fs.existsSync(lib()))fs.copyFileSync(lib(),lib()+'.bak');fs.renameSync(lib()+'.tmp',lib())});
+ipcMain.handle('confirm',async(e,message)=>(await dialog.showMessageBox(BrowserWindow.fromWebContents(e.sender),{message,buttons:['Cancel','Continue'],cancelId:0})).response===1);
+ipcMain.handle('save',(_,n,t)=>save(n,t));
+ipcMain.handle('open',async()=>{const p=await pick({filters:[{name:'Project',extensions:['json']}]});return p?JSON.parse(fs.readFileSync(p,'utf8')):null});
+app.whenReady().then(()=>new BrowserWindow({width:1300,height:850,minWidth:1000,minHeight:700,autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.js')}}).loadFile('index.html'));
+app.on('window-all-closed',()=>app.quit());

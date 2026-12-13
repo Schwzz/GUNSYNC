@@ -1,0 +1,1 @@
+{"name":"gunsync","version":"0.1.0","main":"main.js","scripts":{"start":"electron .","test":"node --test test/matcher.test.js"},"devDependencies":{"electron":"37.2.0"}}
